@@ -258,6 +258,7 @@ function openSetup(){
     </div>
     <div class="actions">
       <button class="ghost" id="newCodeBtn">كود جديد</button>
+      <button class="ghost" id="dlApk2">حمّل التطبيق</button>
       <button class="ghost" id="closeSetup">قفل</button>
     </div>
     <div class="hint">لو غيّرت الكود، لازم تحطه من جديد في التطبيق على تليفون ابنك.</div>
@@ -272,6 +273,7 @@ function openSetup(){
     <button id="makeCode">اعمل كود</button>
     <div class="actions" style="margin-top:10px">
       <button class="ghost" id="enterCode">عندي كود بالفعل</button>
+      <button class="ghost" id="dlApk">حمّل التطبيق</button>
     </div>
   `;
   $("#overlay").style.display = "flex";
@@ -307,6 +309,9 @@ function openSetup(){
     };
     $("#cancelCode").onclick = () => { $("#overlay").style.display = "none"; };
   };
+  const APK_URL = "https://eo0824321-netizen.github.io/family-locator/fam-locator-1.0.apk";
+  const dl1 = $("#dlApk"); if (dl1) dl1.onclick = () => { location.href = APK_URL; };
+  const dl2 = $("#dlApk2"); if (dl2) dl2.onclick = () => { location.href = APK_URL; };
   const closeSetup = $("#closeSetup");
   if (closeSetup) closeSetup.onclick = () => { $("#overlay").style.display = "none"; };
 }

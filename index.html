@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f2f2a">
+<title>تتبع العيلة</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --green:#12805f; --green-dark:#0f2f2a; --bg:#f2f5f4; --card:#fff;
+    --muted:#6b7f7a; --line:#e3ebe8; --warn:#b45309; --bad:#b91c1c;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
+    background:var(--bg); color:#10221e; display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+  }
+  header{
+    background:var(--green-dark); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:10px;
+    box-shadow:0 2px 10px rgba(0,0,0,.18); z-index:5;
+  }
+  header .logo{width:34px;height:34px;border-radius:10px;background:var(--green);display:grid;place-items:center;font-size:19px}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header .sub{font-size:11px;opacity:.75;margin-top:1px}
+  header .code-chip{
+    margin-inline-start:auto; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2);
+    color:#fff; font-family:ui-monospace,Menlo,monospace; font-size:12px; letter-spacing:1px;
+    padding:6px 10px; border-radius:9px; cursor:pointer;
+  }
+  #map{flex:1; min-height:180px; z-index:1}
+  .sheet{
+    background:var(--card); border-radius:18px 18px 0 0; margin-top:-16px; z-index:4; position:relative;
+    box-shadow:0 -6px 24px rgba(15,47,42,.12); padding:12px 14px calc(12px + env(safe-area-inset-bottom));
+    max-height:46dvh; overflow:auto;
+  }
+  .row{display:flex; align-items:center; gap:10px}
+  .kid{padding:10px 0; border-bottom:1px solid var(--line)}
+  .kid:last-child{border-bottom:0}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--green);flex:0 0 auto; box-shadow:0 0 0 4px rgba(18,128,95,.14)}
+  .dot.off{background:#9aa8a4; box-shadow:0 0 0 4px rgba(154,168,164,.16)}
+  .dot.stale{background:var(--warn); box-shadow:0 0 0 4px rgba(180,83,9,.16)}
+  .name{font-weight:700; font-size:15px}
+  .meta{font-size:12px; color:var(--muted); margin-top:2px}
+  .right{margin-inline-start:auto; text-align:left; font-size:11px; color:var(--muted)}
+  .pill{font-size:11px; padding:3px 9px; border-radius:999px; background:#eaf6f1; color:#0e6b50; font-weight:600}
+  .pill.off{background:#eef1f0; color:#63706c}
+  .pill.stale{background:#fdf1e3; color:var(--warn)}
+  .empty{text-align:center; color:var(--muted); font-size:13px; padding:16px 6px}
+  .actions{display:flex; gap:8px; margin-top:12px}
+  button{
+    font-family:inherit; font-size:14px; font-weight:600; border:0; border-radius:12px; padding:12px 14px;
+    background:var(--green); color:#fff; cursor:pointer; flex:1;
+  }
+  button.ghost{background:#eaf1ee; color:#134e3e}
+  button:active{transform:scale(.99)}
+  input{
+    width:100%; font-family:ui-monospace,Menlo,monospace; font-size:18px; letter-spacing:3px; text-align:center;
+    padding:14px; border:1.5px solid var(--line); border-radius:12px; background:#fbfdfc; color:#10221e;
+  }
+  input:focus{outline:none; border-color:var(--green)}
+  .overlay{
+    position:fixed; inset:0; background:rgba(9,26,22,.55); backdrop-filter:blur(3px); z-index:50;
+    display:flex; align-items:flex-end; justify-content:center; padding:0;
+  }
+  .overlay .panel{
+    background:#fff; width:100%; max-width:520px; border-radius:20px 20px 0 0; padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 40px rgba(0,0,0,.25);
+  }
+  .panel h2{margin:0 0 6px; font-size:18px}
+  .panel p{margin:0 0 14px; font-size:13px; color:var(--muted); line-height:1.7}
+  .steps{counter-reset:s; margin:0 0 16px; padding:0; list-style:none}
+  .steps li{position:relative; padding-inline-start:30px; font-size:13px; margin-bottom:10px; line-height:1.6}
+  .steps li::before{
+    counter-increment:s; content:counter(s); position:absolute; inset-inline-start:0; top:0; width:20px;height:20px;
+    background:var(--green); color:#fff; border-radius:50%; font-size:11px; display:grid; place-items:center; font-weight:700;
+  }
+  .hint{font-size:11px; color:var(--muted); text-align:center; margin-top:10px}
+  .big-code{
+    font-family:ui-monospace,Menlo,monospace; font-size:22px; letter-spacing:3px; text-align:center; font-weight:700;
+    background:#eaf6f1; color:#0b5c44; padding:14px; border-radius:12px; margin:6px 0 12px;
+  }
+  .toast{
+    position:fixed; inset-inline:0; bottom:24px; margin:auto; width:max-content; max-width:80%;
+    background:#10221e; color:#fff; font-size:13px; padding:10px 16px; border-radius:999px; z-index:99;
+    opacity:0; transform:translateY(8px); transition:.25s; pointer-events:none;
+  }
+  .toast.show{opacity:1; transform:translateY(0)}
+  .leaflet-control-attribution{font-size:9px !important}
+  .pin{font-size:22px; filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">📍</div>
+  <div>
+    <h1>تتبع العيلة</h1>
+    <div class="sub">مكان ابنك على الخريطة، لحظة بلحظة</div>
+  </div>
+  <div class="code-chip" id="codeChip" title="اضغط للنسخ">—</div>
+</header>
+
+<div id="map"></div>
+
+<div class="sheet">
+  <div id="kids"></div>
+  <div class="actions">
+    <button class="ghost" id="btnSetup">كود العيلة</button>
+    <button id="btnRefresh">تحديث</button>
+  </div>
+  <div class="hint" id="hint">بيتحدّث لوحده كل ١٠ ثواني</div>
+</div>
+
+<div class="overlay" id="overlay" style="display:none">
+  <div class="panel" id="panel"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const SUPABASE_URL = "https://ehhdfheraqmhsmpfdenl.supabase.co";
+const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVoaGRmaGVyYXFtaHNtcGZkZW5sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MjgxMzcsImV4cCI6MjExMzAwNDEzN30.bIj6JuBrzfmjawCOjaLrNf1zcMtyEgdGxZY827mbyv4";
+const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const STORE = "fam_code_v1";
+
+const $ = s => document.querySelector(s);
+let code = localStorage.getItem(STORE) || new URLSearchParams(location.search).get("c") || "";
+let map, markers = {}, lastData = [];
+let timer = null;
+
+function fmtCode(c){ c = (c||"").toUpperCase().replace(/[^0-9A-Z]/g,""); return c.length>5 ? c.slice(0,5)+"-"+c.slice(5) : c; }
+function rawCode(c){ return (c||"").toUpperCase().replace(/[^0-9A-Z]/g,""); }
+function newCode(){
+  let s=""; const a = new Uint8Array(10); crypto.getRandomValues(a);
+  for (const b of a) s += ALPHABET[b % ALPHABET.length];
+  return s;
+}
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function ago(iso){
+  const d = (Date.now() - new Date(iso).getTime())/1000;
+  if (d < 60) return "دلوقتي";
+  if (d < 120) return "قبل دقيقة";
+  if (d < 3600) return "قبل " + Math.floor(d/60) + " دقيقة";
+  if (d < 7200) return "قبل ساعة";
+  if (d < 86400) return "قبل " + Math.floor(d/3600) + " ساعة";
+  return "قبل " + Math.floor(d/86400) + " يوم";
+}
+
+async function rpc(fn, args){
+  const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, {
+    method:"POST",
+    headers:{ "apikey":ANON, "Authorization":"Bearer "+ANON, "Content-Type":"application/json" },
+    body: JSON.stringify(args)
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+function initMap(){
+  map = L.map("map", { zoomControl:true, attributionControl:true }).setView([30.0444,31.2357], 12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19, attribution:"© OpenStreetMap"
+  }).addTo(map);
+}
+
+function pinIcon(){
+  return L.divIcon({ className:"", html:'<div class="pin">📍</div>', iconSize:[26,26], iconAnchor:[13,24] });
+}
+
+function render(){
+  const kids = $("#kids");
+  const shown = lastData.filter(k => k.sharing || (Date.now() - new Date(k.updated_at).getTime()) < 6*3600*1000);
+  if (!code){
+    kids.innerHTML = '<div class="empty">لسه مفيش كود. اضغط «كود العيلة» عشان تبدأ.</div>';
+    return;
+  }
+  if (!shown.length){
+    kids.innerHTML = '<div class="empty">مفيش مكان وصل لسه.<br>افتح تطبيق «تتبع العيلة» على تليفون ابنك وحط الكود.</div>';
+    return;
+  }
+  kids.innerHTML = "";
+  shown.forEach(k => {
+    const age = (Date.now() - new Date(k.updated_at).getTime())/1000;
+    const state = !k.sharing ? "off" : (age > 600 ? "stale" : "");
+    const label = !k.sharing ? "وقف المشاركة" : (age > 600 ? "آخر مكان قديم" : "بيشارك");
+    const bat = (k.battery===null||k.battery===undefined) ? "" : (" · 🔋 " + k.battery + "%" + (k.charging ? " ⚡" : ""));
+    const el = document.createElement("div");
+    el.className = "kid row";
+    el.innerHTML =
+      '<div class="dot '+state+'"></div>' +
+      '<div><div class="name">'+ (k.name || "تليفون") +'</div>' +
+      '<div class="meta">آخر تحديث '+ ago(k.updated_at) + bat +'</div></div>' +
+      '<div class="right"><span class="pill '+state+'">'+label+'</span></div>';
+    el.onclick = () => { if (markers[k.device]) map.flyTo([k.lat,k.lng], 16, {duration:.6}); };
+    kids.appendChild(el);
+
+    const pos = [k.lat, k.lng];
+    if (!markers[k.device]){
+      markers[k.device] = L.marker(pos, {icon:pinIcon()}).addTo(map);
+      markers[k.device].bindPopup(k.name || "تليفون");
+    } else {
+      markers[k.device].setLatLng(pos);
+    }
+  });
+}
+
+function fit(){
+  const pts = lastData.filter(k=>k.sharing).map(k=>[k.lat,k.lng]);
+  if (pts.length === 1) map.setView(pts[0], 16);
+  else if (pts.length > 1) map.fitBounds(pts, {padding:[40,40]});
+}
+
+async function load(zoom){
+  if (!code) return;
+  try{
+    const data = await rpc("fam_get", { p_code: code });
+    lastData = Array.isArray(data) ? data : [];
+    render();
+    if (zoom && lastData.length) fit();
+    $("#hint").textContent = "آخر تحديث للصفحة " + new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});
+  }catch(e){
+    $("#hint").textContent = "مش قادر أوصل للسيرفر… هحاول تاني";
+  }
+}
+
+function startLoop(){
+  clearInterval(timer);
+  timer = setInterval(()=>{ if (!document.hidden) load(false); }, 10000);
+}
+
+function setCode(c){
+  code = rawCode(c);
+  localStorage.setItem(STORE, code);
+  $("#codeChip").textContent = code ? fmtCode(code) : "—";
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {}; lastData = [];
+  if (code) load(true); else render();
+}
+
+function openSetup(){
+  const p = $("#panel");
+  p.innerHTML = code ? `
+    <h2>كود العيلة</h2>
+    <p>الكود اللي بيتربط بيه تليفون ابنك بالصفحة دي. ابعت الكود للي هيحمّل التطبيق وهو يحطه جوه التطبيق.</p>
+    <div class="big-code" id="bigCode">${fmtCode(code)}</div>
+    <div class="actions">
+      <button class="ghost" id="copyCode">نسخ الكود</button>
+      <button id="shareCode">إرسال الكود</button>
+    </div>
+    <div class="actions">
+      <button class="ghost" id="newCodeBtn">كود جديد</button>
+      <button class="ghost" id="closeSetup">قفل</button>
+    </div>
+    <div class="hint">لو غيّرت الكود، لازم تحطه من جديد في التطبيق على تليفون ابنك.</div>
+  ` : `
+    <h2>ابدأ تتبع العيلة</h2>
+    <p>الخطوات: بتعمل كود، بتحطه في تطبيق «تتبع العيلة» على تليفون ابنك، وبعدها بتشوف مكانه هنا.</p>
+    <ol class="steps">
+      <li>اضغط «اعمل كود» تحت.</li>
+      <li>نزّل تطبيق «تتبع العيلة» على تليفون ابنك ووافق على مشاركة الموقع.</li>
+      <li>اكتب الكود جوه التطبيق. خلاص، هتشوفه على الخريطة.</li>
+    </ol>
+    <button id="makeCode">اعمل كود</button>
+    <div class="actions" style="margin-top:10px">
+      <button class="ghost" id="enterCode">عندي كود بالفعل</button>
+    </div>
+  `;
+  $("#overlay").style.display = "flex";
+
+  const makeCode = $("#makeCode");
+  if (makeCode) makeCode.onclick = () => { setCode(newCode()); openSetup(); };
+  const copyCode = $("#copyCode");
+  if (copyCode) copyCode.onclick = async () => {
+    try { await navigator.clipboard.writeText(fmtCode(code)); toast("اتنسخ"); }
+    catch(e){ toast("انسخه بإيدك: " + fmtCode(code)); }
+  };
+  const shareCode = $("#shareCode");
+  if (shareCode) shareCode.onclick = () => {
+    const url = location.origin + location.pathname + "?c=" + code;
+    const txt = "كود تتبع العيلة: " + fmtCode(code) + "\nحمّل التطبيق من الرابط اللي هيجيبه عمر، وحط الكود جوه التطبيق.\n" + url;
+    window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
+  };
+  const newCodeBtn = $("#newCodeBtn");
+  if (newCodeBtn) newCodeBtn.onclick = () => { if (confirm("تجيب كود جديد؟ التليفونات القديمة هتوقف.")) { setCode(newCode()); openSetup(); } };
+  const enterCode = $("#enterCode");
+  if (enterCode) enterCode.onclick = () => {
+    p.innerHTML = `
+      <h2>اكتب كود العيلة</h2>
+      <p>الكود اللي عملته قبل كده من صفحة تانية.</p>
+      <input id="codeInput" placeholder="XXXXX-XXXXX" maxlength="11" autocomplete="off">
+      <div class="actions"><button class="ghost" id="cancelCode">إلغاء</button><button id="saveCode">حفظ</button></div>
+    `;
+    $("#codeInput").focus();
+    $("#saveCode").onclick = () => {
+      const v = rawCode($("#codeInput").value);
+      if (v.length < 6) { toast("الكود قصير"); return; }
+      setCode(v); $("#overlay").style.display = "none";
+    };
+    $("#cancelCode").onclick = () => { $("#overlay").style.display = "none"; };
+  };
+  const closeSetup = $("#closeSetup");
+  if (closeSetup) closeSetup.onclick = () => { $("#overlay").style.display = "none"; };
+}
+
+function boot(){
+  initMap();
+  $("#codeChip").textContent = code ? fmtCode(code) : "—";
+  $("#codeChip").onclick = async () => {
+    if (!code) { openSetup(); return; }
+    try { await navigator.clipboard.writeText(fmtCode(code)); toast("اتنسخ الكود"); } catch(e){ toast(fmtCode(code)); }
+  };
+  $("#btnSetup").onclick = openSetup;
+  $("#btnRefresh").onclick = () => load(true);
+  if (!code) openSetup();
+  else load(true);
+  startLoop();
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) load(false); });
+}
+boot();
+</script>
+</body>
+</html>
